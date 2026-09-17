@@ -1,7 +1,7 @@
-From b7fcb284d38cde8f72e4e23b4ccfd8b05e1040fe Mon Sep 17 00:00:00 2001
+From 057b56d97a7e060d70a34060b68edcbff2eba157 Mon Sep 17 00:00:00 2001
 From: Salah Triki <salah.triki@gmail.com>
-Date: Mon, 7 Sep 2026 09:45:05 +0100
-Subject: [PATCH] iio: temperature: tsys02d: Fix state desynchronization on
+Date: Thu, 17 Sep 2026 10:03:00 +0100
+Subject: [PATCH v2] iio: temperature: tsys02d: Fix state desynchronization on
  resolution write error
 
 In tsys02d_write_raw(), dev_data->res_index is updated before checking
@@ -12,30 +12,46 @@ new index despite the physical sensor remaining in its previous state.
 This leads to a state desynchronization where subsequent reads via
 tsys02d_read_raw() return an incorrect sampling frequency.
 
-Fix this by performing the I2C write first and updating dev_data->res_index
-only if ms_sensors_write_resolution() succeeds.
+Fix this by handling the error path first, updating dev_data->res_index
+only on success, and using guard(mutex) to clean up locking.
+
+This was found through manual code review.
 
 Fixes: 53bf4d067d51 ("Add tsys02d meas-spec driver support")
 Signed-off-by: Salah Triki <salah.triki@gmail.com>
 ---
- drivers/iio/temperature/tsys02d.c | 3 ++-
- 1 file changed, 2 insertions(+), 1 deletion(-)
+v1 -> v2:
+ - Use error-first pattern (if (ret) return ret) instead of if (!ret).
+ - Use guard(mutex) for clean locking and simplified return path.
+ - Add note stating the issue was found through manual code review.
+ - Add proper blank lines.
+
+ drivers/iio/temperature/tsys02d.c | 10 ++++++----
+ 1 file changed, 6 insertions(+), 4 deletions(-)
 
 diff --git a/drivers/iio/temperature/tsys02d.c b/drivers/iio/temperature/tsys02d.c
-index 3ef72347456e..f50426beacdd 100644
+index 3ef72347456e..20f67134affd 100644
 --- a/drivers/iio/temperature/tsys02d.c
 +++ b/drivers/iio/temperature/tsys02d.c
-@@ -73,8 +73,9 @@ static int tsys02d_write_raw(struct iio_dev *indio_dev,
+@@ -72,12 +72,14 @@ static int tsys02d_write_raw(struct iio_dev *indio_dev,
+ 				break;
  		if (i < 0)
  			return -EINVAL;
- 		mutex_lock(&dev_data->lock);
+-		mutex_lock(&dev_data->lock);
 -		dev_data->res_index = i;
++
++		guard(mutex)(&dev_data->lock);
++
  		ret = ms_sensors_write_resolution(dev_data, i);
-+		if (!ret)
-+			dev_data->res_index = i;
- 		mutex_unlock(&dev_data->lock);
+-		mutex_unlock(&dev_data->lock);
++		if (ret)
++			return ret;
  
- 		return ret;
+-		return ret;
++		dev_data->res_index = i;
+ 	default:
+ 		return -EINVAL;
+ 	}
 -- 
 2.43.0
 
