@@ -1,7 +1,7 @@
-From 057b56d97a7e060d70a34060b68edcbff2eba157 Mon Sep 17 00:00:00 2001
+From 8dcc81438c5cd274748ab90488e7329e719f4268 Mon Sep 17 00:00:00 2001
 From: Salah Triki <salah.triki@gmail.com>
-Date: Thu, 17 Sep 2026 10:03:00 +0100
-Subject: [PATCH v2] iio: temperature: tsys02d: Fix state desynchronization on
+Date: Mon, 5 Oct 2026 14:08:37 +0100
+Subject: [PATCH v3] iio: temperature: tsys02d: Fix state desynchronization on
  resolution write error
 
 In tsys02d_write_raw(), dev_data->res_index is updated before checking
@@ -20,20 +20,42 @@ This was found through manual code review.
 Fixes: 53bf4d067d51 ("Add tsys02d meas-spec driver support")
 Signed-off-by: Salah Triki <salah.triki@gmail.com>
 ---
+v2 -> v3:
+ - Include <linux/cleanup.h>.
+ - Enclose case block in scope brackets.
+ - Add missing return 0 on success path to prevent falling through to
+   default case.
+
 v1 -> v2:
  - Use error-first pattern (if (ret) return ret) instead of if (!ret).
  - Use guard(mutex) for clean locking and simplified return path.
  - Add note stating the issue was found through manual code review.
  - Add proper blank lines.
 
- drivers/iio/temperature/tsys02d.c | 10 ++++++----
- 1 file changed, 6 insertions(+), 4 deletions(-)
+ drivers/iio/temperature/tsys02d.c | 16 +++++++++++-----
+ 1 file changed, 11 insertions(+), 5 deletions(-)
 
 diff --git a/drivers/iio/temperature/tsys02d.c b/drivers/iio/temperature/tsys02d.c
-index 3ef72347456e..20f67134affd 100644
+index 2c67faebd90c..3dd33eb3c310 100644
 --- a/drivers/iio/temperature/tsys02d.c
 +++ b/drivers/iio/temperature/tsys02d.c
-@@ -72,12 +72,14 @@ static int tsys02d_write_raw(struct iio_dev *indio_dev,
+@@ -12,6 +12,7 @@
+ 
+ #include <linux/array_size.h>
+ #include <linux/bits.h>
++#include <linux/cleanup.h>
+ #include <linux/dev_printk.h>
+ #include <linux/device.h>
+ #include <linux/i2c.h>
+@@ -71,19 +72,24 @@ static int tsys02d_write_raw(struct iio_dev *indio_dev,
+ 	int i, ret;
+ 
+ 	switch (mask) {
+-	case IIO_CHAN_INFO_SAMP_FREQ:
++	case IIO_CHAN_INFO_SAMP_FREQ: {
+ 		i = ARRAY_SIZE(tsys02d_samp_freq);
+ 		while (i-- > 0)
+ 			if (val == tsys02d_samp_freq[i])
  				break;
  		if (i < 0)
  			return -EINVAL;
@@ -49,6 +71,9 @@ index 3ef72347456e..20f67134affd 100644
  
 -		return ret;
 +		dev_data->res_index = i;
++
++		return 0;
++	}
  	default:
  		return -EINVAL;
  	}
