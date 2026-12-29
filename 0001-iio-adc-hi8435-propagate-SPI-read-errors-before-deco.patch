@@ -1,0 +1,50 @@
+From 2269117d0c91b1b0b21226912c14777e44c0b7f7 Mon Sep 17 00:00:00 2001
+From: Salah Triki <salah.triki@gmail.com>
+Date: Wed, 30 Dec 2026 00:10:12 +0100
+Subject: [PATCH] iio: adc: hi8435: propagate SPI read errors before decoding
+ values
+
+Avoid writing uninitialized data into *val when spi_write_then_read() fails
+in hi8435_readw() and hi8435_readl(), and return the error code directly.
+
+Fixes: 72aa29ce0a59 ("iio: adc: hi8435: Holt HI-8435 threshold detector")
+Signed-off-by: Salah Triki <salah.triki@gmail.com>
+---
+ drivers/iio/adc/hi8435.c | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/iio/adc/hi8435.c b/drivers/iio/adc/hi8435.c
+index 9fa63de4b9ca..c0c07db412dc 100644
+--- a/drivers/iio/adc/hi8435.c
++++ b/drivers/iio/adc/hi8435.c
+@@ -62,9 +62,12 @@ static int hi8435_readw(struct hi8435_priv *priv, u8 reg, u16 *val)
+ 
+ 	reg |= HI8435_READ_OPCODE;
+ 	ret = spi_write_then_read(priv->spi, &reg, 1, &be_val, 2);
++	if (ret < 0)
++		return ret;
++
+ 	*val = be16_to_cpu(be_val);
+ 
+-	return ret;
++	return 0;
+ }
+ 
+ static int hi8435_readl(struct hi8435_priv *priv, u8 reg, u32 *val)
+@@ -74,9 +77,12 @@ static int hi8435_readl(struct hi8435_priv *priv, u8 reg, u32 *val)
+ 
+ 	reg |= HI8435_READ_OPCODE;
+ 	ret = spi_write_then_read(priv->spi, &reg, 1, &be_val, 4);
++	if (ret < 0)
++		return ret;
++
+ 	*val = be32_to_cpu(be_val);
+ 
+-	return ret;
++	return 0;
+ }
+ 
+ static int hi8435_writeb(struct hi8435_priv *priv, u8 reg, u8 val)
+-- 
+2.43.0
+
